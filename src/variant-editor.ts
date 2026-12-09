@@ -28,6 +28,7 @@ export class VariantEditor extends Modal {
 
   onOpen(): void {
     this.modalEl.addClass("cloom-variant-modal");
+    if (this.key === "gender") this.modalEl.addClass("cloom-gender-modal");
     this.contentEl.addClass("cloom-settings", "cloom-variant-editor");
     this.render(this.contentEl.createDiv(), this.locations[0]);
     if (Platform.isMobileApp) this.modalEl.addClass("cloom-mobile-modal");
@@ -48,7 +49,7 @@ export class VariantEditor extends Modal {
       const width = viewport?.width ?? win.innerWidth;
       const height = viewport?.height ?? win.innerHeight;
       const rect = anchor.getBoundingClientRect();
-      this.modalEl.setCssStyles({ width: `${Math.min(760, Math.max(0, width - margin * 2))}px` });
+      this.modalEl.setCssStyles({ width: `${Math.min(this.key === "gender" ? 722 : 760, Math.max(0, width - margin * 2))}px` });
       const modalWidth = this.modalEl.getBoundingClientRect().width;
       this.modalEl.setCssStyles({ left: `${Math.max(leftEdge + margin, Math.min(rect.left, leftEdge + width - modalWidth - margin))}px` });
       const below = Math.max(0, topEdge + height - margin - rect.bottom - gap);
@@ -84,7 +85,9 @@ export class VariantEditor extends Modal {
 
   private render(body: HTMLElement, location: VariantLocation): void {
     body.empty();
-    const heading = new Setting(body).setHeading().nameEl;
+    const headingSetting = new Setting(body).setHeading();
+    headingSetting.settingEl.addClass("cloom-variant-heading");
+    const heading = headingSetting.nameEl;
     [...this.tablePath(location), location.item.value].forEach((part, index) => {
       if (index) heading.createSpan({ cls: "cloom-breadcrumb-separator", text: " ▸ ", attr: { "aria-hidden": "true" } });
       heading.createSpan({ text: part });

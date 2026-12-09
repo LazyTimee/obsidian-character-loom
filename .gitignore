@@ -8,6 +8,8 @@ dist/
 !.env.example
 release/
 main.js.map
+/AI/
+/AGENTS.md
 
 # Local tests and test artifacts
 /tests/
@@ -18,4 +20,3 @@ main.js.map
 /playwright-report/
 /coverage/
 /scripts/
-/docs/

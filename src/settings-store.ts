@@ -3,7 +3,12 @@ import { Choice, defaultTables, Tables } from "./data";
 import { prepareTables } from "./core";
 import { validateSettings } from "./settings-validation";
 
-export type CloomSettings = { tables: Tables };
+export type CloomSettings = { tables: Tables; recentSaveFolders?: string[] };
+
+export function normalizeRecentSaveFolders(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((path): path is string => typeof path === "string" && !!path.trim()))].slice(0, 3);
+}
 type SettingsIO = { load(): Promise<unknown>; save(settings: CloomSettings): Promise<void> };
 
 export class SettingsStore {
@@ -14,12 +19,16 @@ export class SettingsStore {
 
   async load(): Promise<CloomSettings> {
     let loaded: ReturnType<typeof validateSettings>;
-    try { loaded = validateSettings(await this.io.load()); }
+    let raw: unknown;
+    try { raw = await this.io.load(); loaded = validateSettings(raw); }
     catch (error) {
       loaded = { tables: structuredClone(defaultTables), errors: [`Файл настроек генератора: не удалось прочитать настройки: ${String(error)}`] };
     }
     this.errors = loaded.errors;
-    const settings = { tables: loaded.tables };
+    const settings: CloomSettings = { tables: loaded.tables };
+    if (raw && typeof raw === "object" && "recentSaveFolders" in raw) {
+      settings.recentSaveFolders = normalizeRecentSaveFolders(raw.recentSaveFolders);
+    }
     prepareTables(settings.tables);
     if (this.errors.length) {
       new Notice(`Character Loom: ошибки в файле настроек генератора (${this.errors.length}). Сохранение таблиц заблокировано. Подробности в настройках Character Loom.`, 0);
@@ -32,8 +41,9 @@ export class SettingsStore {
     await this.write(settings);
   }
 
-  async restoreDefaults(): Promise<CloomSettings> {
-    const settings = { tables: structuredClone(defaultTables) };
+  async restoreDefaults(recentSaveFolders?: readonly string[]): Promise<CloomSettings> {
+    const settings: CloomSettings = { tables: structuredClone(defaultTables) };
+    if (recentSaveFolders) settings.recentSaveFolders = normalizeRecentSaveFolders(recentSaveFolders);
     prepareTables(settings.tables);
     await this.write(settings);
     this.errors = [];
@@ -42,6 +52,7 @@ export class SettingsStore {
 
   private async write(settings: CloomSettings): Promise<void> {
     const saved = structuredClone(settings);
+    if (saved.recentSaveFolders !== undefined) saved.recentSaveFolders = normalizeRecentSaveFolders(saved.recentSaveFolders);
     const clean = (items: Choice[]): Choice[] => items.filter(item => item.value.trim() || item.pairedValue?.trim()).map(item => {
       delete (item as Choice & { id?: string }).id;
       item.value = item.value.replace(/[\r\n]+/g, " ").trim();

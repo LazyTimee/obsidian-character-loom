@@ -49,6 +49,10 @@ export function parseTableFile(text: string): Tables {
         if (entry.children !== undefined) {
           if (nested || !Array.isArray(entry.children)) throw new Error(`tables.${key}: некорректная подтаблица.`);
           check(entry.children, true);
+          if (!entry.children.length) {
+            delete entry.children;
+            if (typeof entry.subtableName === "string") delete entry.subtableName;
+          }
         }
       }
     };
@@ -62,6 +66,14 @@ export function parseTableFile(text: string): Tables {
 
 export function mergeTables(current: Tables, imported: Tables, key?: string): { tables: Tables; added: number } {
   const incoming = exportTables(imported, key).tables;
+  for (const items of Object.values(incoming)) {
+    for (const item of items) {
+      if (item.children?.length === 0) {
+        delete item.children;
+        delete item.subtableName;
+      }
+    }
+  }
   const tables = { ...emptyTables(), ...exportTables(current).tables };
   const ids = new Map<string, string>();
   const existingGenders = genderChoices(tables);

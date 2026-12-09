@@ -1,6 +1,6 @@
-import { App, MarkdownPostProcessorContext, MarkdownRenderChild, MarkdownView, Notice, Plugin, setIcon } from "obsidian";
+import { App, Editor, MarkdownPostProcessorContext, MarkdownRenderChild, MarkdownView, Notice, Plugin, setIcon, TFile } from "obsidian";
 import { Choice, fieldLabels, genderFields, rerollLabels, Tables } from "./data";
-import { choiceGender, currentGender, genderLabel, generate, generateAll, locateBlock, parseValues, pickForGender, readBlocks, Values } from "./core";
+import { choiceGender, currentGender, genderLabel, generate, generateAll, locateBlock, parseValues, pickForGender, readBlocks, readCardDocument, Values } from "./core";
 import { knownVariant } from "./variant-presence";
 import { matchingVariants, VariantEditor, VariantLocation } from "./variant-editor";
 import { CardTarget } from "./card-target";
@@ -8,6 +8,7 @@ import { DocumentController } from "./document-controller";
 import { GenerationHistoryStore } from "./generation-history";
 import { elementWindow, isHTMLElement, registerDocumentEvents } from "./window-events";
 import { isCardLocked, lockedNotice } from "./card-lock";
+import { SaveCharacterModal } from "./save-character";
 
 type CardOptions = {
   app(): App;
@@ -16,6 +17,8 @@ type CardOptions = {
   documents: DocumentController;
   history: GenerationHistoryStore;
   saveSettings(refresh?: boolean): Promise<void>;
+  recentSaveFolders(): readonly string[];
+  rememberSaveFolder(path: string): Promise<void>;
   report(error: unknown): void;
 };
 
@@ -28,7 +31,7 @@ type CardRender = {
   dispose(): void;
   animateLock(motion: IconMotion): void;
   settleLock(): void;
-  setControlsLocked(locked: boolean): void;
+  setControlsLocked(locked: boolean, layoutLocked?: boolean): void;
 };
 const iconMotionDuration = 350;
 
@@ -60,7 +63,7 @@ export class CardController {
         for (let index = 0; index < selection.rangeCount; index++) {
           content.append(selection.getRangeAt(index).cloneContents());
         }
-        const buttons = content.querySelectorAll(".cloom-field-button, .cloom-section-button");
+        const buttons = content.querySelectorAll(".cloom-field-button, .cloom-section-button, .cloom-save-button");
         if (!buttons.length) return;
         buttons.forEach(button => button.remove());
         event.clipboardData.setData("text/html", content.innerHTML);
@@ -89,6 +92,7 @@ export class CardController {
     const blocks = editor ? readBlocks(editor.getValue()) : [];
     for (const [el, target] of this.cards) {
       if (target.path !== path) continue;
+      if (editor && target.currentLine) target.lineStart = target.currentLine(editor.getValue());
       const block = editor ? locateBlock(editor.getValue(), target.source, target.lineStart) ?? blocks.find(block => block.lineStart === target.lineStart) : undefined;
       if (editor && !block) continue;
       if (block) { target.source = block.source; target.lineStart = block.lineStart; }
@@ -254,7 +258,16 @@ export class CardController {
 
   async renderCard(source: string, el: HTMLElement, ctx: MarkdownPostProcessorContext): Promise<void> {
     const section = ctx.getSectionInfo(el);
-    const target: CardTarget = { path: ctx.sourcePath, source, lineStart: section?.lineStart, currentLine: () => ctx.getSectionInfo(el)?.lineStart };
+    el.addClass("cloom-render-host");
+    const column = el.closest<HTMLElement>(".ec-column-content");
+    const target: CardTarget = { path: ctx.sourcePath, source, strictLine: !!column, lineStart: column ? undefined : section?.lineStart,
+      currentLine: document => column ? this.columnCardLine(el, ctx, target.source, document) : ctx.getSectionInfo(el)?.lineStart };
+    if (column) {
+      const editor = this.options.documents.editorFor(target.path);
+      const file = editor ? undefined : this.options.app().vault.getAbstractFileByPath(target.path);
+      const document = editor?.getValue() ?? (file instanceof TFile ? await this.options.app().vault.cachedRead(file) : undefined);
+      if (document !== undefined) target.lineStart = target.currentLine!(document);
+    }
     this.cards.set(el, target);
     if (ctx.addChild) {
       const child = new MarkdownRenderChild(el);
@@ -268,14 +281,9 @@ export class CardController {
       };
       ctx.addChild(child);
     }
-    this.options.app().workspace.iterateAllLeaves(leaf => { if (leaf.view instanceof MarkdownView && leaf.view.file?.path === target.path && !this.options.documents.validating.has(leaf.view.editor)) void this.options.documents.validateEditor(leaf.view).catch(error => this.options.report(error)); });
     const parsed = parseValues(source);
-    const legacyGender = !parsed.gender && currentGender(this.options.tables(), parsed);
-    if (!isCardLocked(source) && (!Object.keys(parsed).length || legacyGender)) {
-
-      const updates = legacyGender
-        ? { gender: genderLabel(this.options.tables(), legacyGender) ?? "" }
-        : generateAll(this.options.tables(), {}, true);
+    if (!isCardLocked(source) && !Object.keys(parsed).length) {
+      const updates = generateAll(this.options.tables(), {}, true);
       const id = `${target.path}:${target.lineStart}`;
       if (Object.keys(updates).length && !this.busyTargets.has(id)) {
         this.busyTargets.add(id);
@@ -286,6 +294,47 @@ export class CardController {
       }
     }
     this.drawCard(el, target);
+  }
+
+  private columnCardLine(el: HTMLElement, ctx: MarkdownPostProcessorContext, source: string, document: string): number | undefined {
+    const column = el.closest<HTMLElement>(".ec-column-content");
+    const group = column?.closest<HTMLElement>(".ec-plain-group");
+    if (!column || !group) return locateBlock(document, source)?.lineStart;
+    const columns = Array.from(group.querySelectorAll<HTMLElement>(".ec-column-content"))
+      .filter(body => body.closest(".ec-plain-group") === group);
+    const index = columns.indexOf(column);
+    const hosts = Array.from(column.querySelectorAll<HTMLElement>(".cloom-render-host"))
+      .filter(host => host.closest(".ec-column-content") === column);
+    const ordinal = hosts.indexOf(el);
+    const parsed = readCardDocument(document);
+    let groupLine: number | undefined;
+    this.options.app().workspace.iterateAllLeaves(leaf => {
+      if (!(leaf.view instanceof MarkdownView) || leaf.view.file?.path !== ctx.sourcePath || !leaf.view.containerEl.contains(group)) return;
+      // Easy Columns uses the same optional CodeMirror bridge to locate its outer widget.
+      const editor = leaf.view.editor as Editor & { cm?: { dom: HTMLElement; posAtDOM(el: HTMLElement): number } };
+      try {
+        if (editor.cm?.dom.contains(group)) {
+          const line = editor.offsetToPos(editor.cm.posAtDOM(group)).line;
+          groupLine = parsed.columnGroups.find(range => line >= range.lineStart && line <= range.lineEnd)?.lineStart;
+        }
+      } catch { /* The widget may have been replaced during an editor update. */ }
+      if (groupLine === undefined) {
+        const root = group.closest(".markdown-reading-view, .markdown-preview-view, .markdown-source-view") ?? leaf.view.containerEl;
+        const groups = Array.from(root.querySelectorAll(".ec-plain-group"));
+        if (groups.length === parsed.columnGroups.length) groupLine = parsed.columnGroups[groups.indexOf(group)]?.lineStart;
+      }
+    });
+    const outer = ctx.getSectionInfo(group);
+    if (groupLine === undefined && outer?.text === document) groupLine = outer.lineStart;
+    const blocks = parsed.blocks.filter(block => block.column?.index === index
+      && (groupLine === undefined || block.column.groupLine === groupLine));
+    const groups = new Set(blocks.map(block => block.column!.groupLine));
+    if (groups.size === 1 && ordinal >= 0) {
+      const block = blocks[ordinal];
+      return block?.lineStart;
+    }
+    const matches = blocks.filter(block => block.source.trimEnd() === source.trimEnd());
+    return matches.length === 1 ? matches[0].lineStart : undefined;
   }
 
   drawCard(el: HTMLElement, target: CardTarget, rebuild = false): void {
@@ -451,7 +500,7 @@ export class CardController {
     };
     const identity = card.createEl("header", { cls: "cloom-identity" });
     const nameRow = identity.createDiv({ cls: "cloom-identity-heading" });
-    const undo = nameRow.createEl("button", { cls: "cloom-section-button cloom-undo-button", attr: { type: "button", "aria-label": "Отменить действие", title: "Отменить действие (Ctrl+Z)" } });
+    const undo = nameRow.createEl("button", { cls: "cloom-section-button cloom-undo-button", attr: { type: "button", "aria-label": "Отменить действие" } });
     setIcon(undo, "undo-2");
     const animateUndo = setupIconMotion(undo, "undo-2");
     undo.disabled = locked || !this.options.documents.editorFor(target.path);
@@ -586,7 +635,7 @@ export class CardController {
       request.pending++;
       this.lockRequests.set(id, request);
       for (const [host, other] of this.cards) {
-        if (other.path === target.path && other.lineStart === target.lineStart) this.renders.get(host)?.setControlsLocked(true);
+        if (other.path === target.path && other.lineStart === target.lineStart) this.renders.get(host)?.setControlsLocked(true, closing);
       }
       const motion: IconMotion = {
         started: Date.now(), locked: closing,
@@ -706,8 +755,39 @@ export class CardController {
       paragraph(story, "backstory-title", "[Название предыстории]", "cloom-story-title");
       if (showStoryText) paragraph(story, "backstory-text", "[Текст предыстории]");
     }
-    const setControlsLocked = (controlsLocked: boolean) => {
-      if (controlsLocked) {
+    const save = card.createEl("button", { cls: "cloom-save-button", attr: { type: "button" } });
+    setIcon(save, "save");
+    save.createSpan({ cls: "cloom-save-label", text: "Сохранить" });
+    save.addEventListener("mousedown", event => {
+      if (event.button === 0) event.preventDefault();
+      event.stopPropagation();
+    });
+    let openingSave = false;
+    save.addEventListener("click", event => {
+      event.stopPropagation();
+      if (openingSave) return;
+      openingSave = true;
+      void (async () => {
+        try {
+          const editor = this.options.documents.editorFor(target.path);
+          const file = editor ? undefined : this.options.app().vault.getAbstractFileByPath(target.path);
+          const document = editor?.getValue() ?? (file instanceof TFile ? await this.options.app().vault.cachedRead(file) : undefined);
+          const line = target.currentLine ? target.currentLine(document ?? "") : target.lineStart;
+          const block = document === undefined || target.strictLine && line === undefined ? undefined : locateBlock(document, target.source, line);
+          if (!block || target.strictLine && block.lineStart !== line) {
+            new Notice("Character Loom: не удалось однозначно найти блок для сохранения.");
+            return;
+          }
+          new SaveCharacterModal(this.options.app(), block.source, {
+            recent: this.options.recentSaveFolders,
+            remember: this.options.rememberSaveFolder
+          }).open();
+        } catch (error) { this.options.report(error); }
+        finally { openingSave = false; }
+      })();
+    });
+    const setControlsLocked = (controlsLocked: boolean, layoutLocked = controlsLocked) => {
+      if (layoutLocked) {
         card.addClass("cloom-card-controls-locked");
         card.querySelectorAll<HTMLElement>(".cloom-highlighted").forEach(element => {
           element.removeClass("cloom-highlighted");
@@ -716,15 +796,16 @@ export class CardController {
       } else card.removeClass("cloom-card-controls-locked");
       for (const button of generationButtons) {
         button.disabled = controlsLocked;
-        button.hidden = controlsLocked;
+        button.hidden = layoutLocked;
       }
       undo.disabled = controlsLocked || !this.options.documents.editorFor(target.path);
-      undo.hidden = controlsLocked;
-      nameSeparator?.setText(controlsLocked ? " · " : "");
-      if (controlsLocked) nameRow.addClass("cloom-identity-controls-locked");
+      undo.hidden = layoutLocked;
+      nameSeparator?.setText(layoutLocked ? " · " : "");
+      if (layoutLocked) nameRow.addClass("cloom-identity-controls-locked");
       else nameRow.removeClass("cloom-identity-controls-locked");
+      updateNameLayout();
     };
-    setControlsLocked(locked || this.lockRequests.has(`${target.path}:${target.lineStart}`));
+    setControlsLocked(locked || this.lockRequests.has(`${target.path}:${target.lineStart}`), this.lockRequests.get(`${target.path}:${target.lineStart}`)?.locked ?? locked);
     this.renders.set(el, { card, target, signature, dispose: stopLockAnimation, animateLock, settleLock, setControlsLocked, update: next => {
       const nextLocked = isCardLocked(target.source);
       if (nextLocked !== locked) {
@@ -742,7 +823,7 @@ export class CardController {
       }
       if (values.name !== next.name || values.surname !== next.surname) updateNameLayout();
       for (const { key, element } of highlights) this.updateFieldState(element, target, key);
-      setControlsLocked(locked || this.lockRequests.has(`${target.path}:${target.lineStart}`));
+      setControlsLocked(locked || this.lockRequests.has(`${target.path}:${target.lineStart}`), this.lockRequests.get(`${target.path}:${target.lineStart}`)?.locked ?? locked);
       for (const key of Object.keys(values)) delete values[key];
       Object.assign(values, next);
     } });

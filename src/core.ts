@@ -1,7 +1,8 @@
 import { Choice, defaultGenders, fieldOrder, Gender, genderFields, Tables, valueOrder } from "./data";
 
 export type Values = Record<string, string>;
-export type Block = { lineStart: number; from: number; to: number; source: string };
+export type Block = { lineStart: number; from: number; to: number; source: string;
+  column?: { groupLine: number; index: number } };
 
 function integerWeight(weight: number): number {
   return Number.isFinite(weight) ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.round(weight))) : 0;
@@ -220,23 +221,48 @@ export function applyValues(source: string, values: Values): string {
   let index = 0;
   return source.replace(/^[^\r\n]+/gm, (line, offset: number) => slots.has(offset) ? lines[index++].line : line);
 }
-export function readBlocks(document: string): Block[] {
+export function readCardDocument(document: string): { blocks: Block[]; columnGroups: Array<{ lineStart: number; lineEnd: number }> } {
   const lines = [...document.matchAll(/[^\n]*\n|[^\n]+$/g)];
   const blocks: Block[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?\n?$/.exec(lines[i][0]);
-    if (!opening) continue;
-    const fence = opening[1];
-    const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[\\t ]*\\r?\\n?$`);
-    const start = i;
-    while (++i < lines.length && !close.test(lines[i][0])) { /* skip fenced content */ }
-    if (i >= lines.length) break;
-    if (opening[2].trim() !== "cloom") continue;
-    const from = lines[start].index + lines[start][0].length;
-    const to = lines[i].index;
-    blocks.push({ lineStart: start, from, to, source: document.slice(from, to) });
-  }
-  return blocks;
+  const columnGroups: Array<{ lineStart: number; lineEnd: number }> = [];
+  const scan = (first: number, end: number, column?: Block["column"]): void => {
+    for (let i = first; i < end; i++) {
+      const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?\n?$/.exec(lines[i][0]);
+      if (!opening) continue;
+      const fence = opening[1];
+      const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[\\t ]*\\r?\\n?$`);
+      const start = i;
+      while (++i < end && !close.test(lines[i][0])) { /* skip fenced content */ }
+      if (i >= end) break;
+      if (opening[2].trim() === "easy-columns" && fence[0] === "`" && fence.length >= 4) {
+        // Easy Columns renders each column as Markdown. Other code fences stay opaque.
+        const marker = /^(-{3,})column(?:\[[^\]\r\n]*\])?(-{3,})\r?\n?$/;
+        const firstLine = start + (/^widths: [\deE+.,-]+\r?\n?$/.test(lines[start + 1]?.[0] ?? "") ? 2 : 1);
+        const firstMarker = marker.exec(lines[firstLine]?.[0] ?? "");
+        const boundaries: number[] = [];
+        if (firstMarker) {
+          columnGroups.push({ lineStart: start, lineEnd: i });
+          for (let line = firstLine; line < i; line++) {
+            const match = marker.exec(lines[line][0]);
+            if (match && match[1] === firstMarker[1] && match[2] === firstMarker[2]) boundaries.push(line);
+          }
+        }
+        for (let index = 0; index < boundaries.length; index++) {
+          scan(boundaries[index] + 1, boundaries[index + 1] ?? i, { groupLine: start, index });
+        }
+        continue;
+      }
+      if (opening[2].trim() !== "cloom") continue;
+      const from = lines[start].index + lines[start][0].length;
+      const to = lines[i].index;
+      blocks.push({ lineStart: start, from, to, source: document.slice(from, to), ...(column ? { column } : {}) });
+    }
+  };
+  scan(0, lines.length);
+  return { blocks, columnGroups };
+}
+export function readBlocks(document: string): Block[] {
+  return readCardDocument(document).blocks;
 }
 export function locateBlock(document: string, source: string, lineStart?: number): Block | undefined {
   const blocks = readBlocks(document);

@@ -1,6 +1,6 @@
 import { addIcon, Notice, Plugin } from "obsidian";
 import { CloomSettingTab } from "./settings";
-import { CloomSettings, SettingsStore } from "./settings-store";
+import { CloomSettings, normalizeRecentSaveFolders, SettingsStore } from "./settings-store";
 import { GenerationHistoryStore } from "./generation-history";
 import { DocumentController } from "./document-controller";
 import { CardController } from "./card-controller";
@@ -14,10 +14,8 @@ export default class CharacterLoom extends Plugin {
   readonly history = new GenerationHistoryStore(() => this.app.workspace);
   readonly documents = new DocumentController({
     app: () => this.app,
-    tables: () => this.settings.tables,
     history: this.history,
-    refreshCards: path => this.cardController.refreshCards(path),
-    report: error => this.report(error)
+    refreshCards: path => this.cardController.refreshCards(path)
   });
   readonly cardController = new CardController({
     app: () => this.app,
@@ -26,6 +24,8 @@ export default class CharacterLoom extends Plugin {
     documents: this.documents,
     history: this.history,
     saveSettings: refresh => this.saveSettings(refresh),
+    recentSaveFolders: () => this.settings.recentSaveFolders ?? [],
+    rememberSaveFolder: path => this.rememberSaveFolder(path),
     report: error => this.report(error)
   });
 
@@ -43,7 +43,6 @@ export default class CharacterLoom extends Plugin {
       editorCallback: editor => insertGenerator(editor)
     });
     this.cardController.register(this);
-    this.documents.register(this);
     this.history.register(this, (oldPath, newPath) => this.cardController.moveTargets(oldPath, newPath));
   }
 
@@ -53,14 +52,20 @@ export default class CharacterLoom extends Plugin {
   }
 
   async importTables(tables: Tables): Promise<void> {
-    await this.settingsStore.save({ tables });
-    this.settings = { tables };
+    const settings = { ...this.settings, tables };
+    await this.settingsStore.save(settings);
+    this.settings = settings;
     this.cardController.refreshAll();
   }
 
   async restoreDefaultSettings(): Promise<void> {
-    this.settings = await this.settingsStore.restoreDefaults();
+    this.settings = await this.settingsStore.restoreDefaults(this.settings.recentSaveFolders);
     this.cardController.refreshAll();
+  }
+
+  async rememberSaveFolder(path: string): Promise<void> {
+    this.settings.recentSaveFolders = normalizeRecentSaveFolders([path, ...(this.settings.recentSaveFolders ?? [])]);
+    await this.saveSettings(false);
   }
 
   private report(error: unknown): void {
