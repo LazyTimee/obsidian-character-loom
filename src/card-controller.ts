@@ -779,8 +779,8 @@ export class CardController {
             return;
           }
           new SaveCharacterModal(this.options.app(), block.source, {
-            recent: this.options.recentSaveFolders,
-            remember: this.options.rememberSaveFolder
+            recent: () => this.options.recentSaveFolders(),
+            remember: path => this.options.rememberSaveFolder(path)
           }).open();
         } catch (error) { this.options.report(error); }
         finally { openingSave = false; }

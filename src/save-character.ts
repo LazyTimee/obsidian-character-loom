@@ -10,8 +10,9 @@ type SaveFolderHistory = {
 
 export function characterFileName(source: string): string {
   const values = parseValues(source);
-  const name = [values.name, values.surname].filter(value => value?.trim()).join(" ")
-    .replace(/[\\/:*?"<>|\x00-\x1f]/g, " ").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "");
+  const fullName = [values.name, values.surname].filter(value => value?.trim()).join(" ");
+  const name = Array.from(fullName, character => character.charCodeAt(0) < 32 ? " " : character).join("")
+    .replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "");
   if (!name) return "Персонаж";
   return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ? `_${name}` : name;
 }
