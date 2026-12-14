@@ -1,74 +1,74 @@
 # Character Loom
 
-English | [Русский](README.ru.md)
+[English](README.en.md) | Русский
 
-A fantasy tabletop role-playing character generator for Obsidian. Create characters directly in your notes and customize the tables to suit your world.
+Генератор персонажей для настольных ролевых игр в фэнтезийном сеттинге в Obsidian. Создавайте персонажей прямо в заметках и настраивайте таблицы под свой мир.
 
-**Language: the plugin interface and default tables are in Russian. An English interface is not currently available.**
+Интерфейс и начальные таблицы — на русском языке.
 
-## Features
+## Возможности
 
-- Character cards with a first name, surname, gender, age, race, appearance, personality, and backstory.
-- Generate an entire card, individual sections, or individual fields.
-- Undo note edits using the editor history and lock cards to prevent changes.
-- Custom entries, probability weights, and subtables.
-- Search entries and import or export tables as JSON.
-- Works in Live Preview and Reading view.
-- Cards inside Easy Columns, with their state saved in the note.
+- Карточки с именем, фамилией, полом, возрастом, расой, внешностью, характером и предысторией.
+- Генерация всей карточки, отдельных разделов или полей.
+- Штатная отмена изменений заметки и блокировка карточки от изменений.
+- Собственные варианты, веса вероятности и подтаблицы.
+- Поиск по вариантам, импорт и экспорт таблиц в JSON.
+- Работа в Live Preview и режиме чтения.
+- Карточки внутри колонок Easy Columns с сохранением состояния в заметке.
 
-## Installation
+## Установка
 
-Once the plugin is published in the official Obsidian community plugin directory:
+После публикации плагина в официальном каталоге Obsidian:
 
-1. Open **Settings → Community plugins** and allow community plugins.
-2. Browse the plugin directory and search for **Character Loom**.
-3. Click **Install**.
-4. Enable the plugin in the community plugin list.
+1. Откройте **Настройки → Сторонние плагины** и разрешите их использование.
+2. Откройте каталог плагинов и найдите **Character Loom**.
+3. Нажмите **Установить**.
+4. Включите плагин в списке сторонних плагинов.
 
-Install updates through **Community plugins** in Obsidian settings.
+Обновления устанавливаются через раздел **Сторонние плагины** в настройках Obsidian.
 
-## Quick start
+## Быстрый старт
 
-Insert an empty block into a note:
+Вставьте в заметку пустой блок:
 
 ````markdown
 ```cloom
 ```
 ````
 
-In Live Preview, move the cursor outside the block, or open Reading view. The plugin will generate a character and save it in the note.
+В Live Preview переместите курсор за пределы блока или откройте режим чтения. Плагин создаст и сохранит персонажа в заметке.
 
-You can also run **Character Loom: Вставить генератор после текущего блока** from the command palette. The Russian command name means “Insert generator after the current block.”
+Также можно вызвать команду **Character Loom: Вставить генератор после текущего блока** из палитры команд.
 
-### Using a character card
+### Работа с карточкой
 
-- Click the die next to a field to generate another value.
-- Use the section buttons to regenerate appearance or backstory, or **Другой персонаж** (“Another character”) to regenerate the entire card.
-- Use the undo button to run the editor's native undo, like Ctrl+Z, including manual note edits. The button is unavailable without an open text editor.
-- Close the lock to prevent editing and generation. Click it again to unlock the card.
-- Click the full-width save button below the backstory and choose an existing vault folder. A locked copy of the card is saved as a note named after the character and opens in a new tab in Reading view. Duplicate names receive a number starting at 2. The original card stays unchanged, and saving is also available while locked.
-- Up to three recently selected folders appear first, most recent at the top, without duplicates below. Matching recent folders keep their priority during search. The history persists across Obsidian restarts.
+- Нажмите кубик рядом с полем, чтобы получить другой вариант.
+- Используйте кнопки разделов для обновления внешности или предыстории и кнопку **Другой персонаж** для полной генерации.
+- Кнопка отмены выполняет штатную отмену редактора, как Ctrl+Z, включая ручные правки заметки. Без открытого текстового редактора кнопка недоступна.
+- Закройте замок, чтобы защитить карточку от редактирования и генерации. Повторное нажатие снимает блокировку.
+- Нажмите широкую кнопку с дискетой под предысторией и выберите существующую папку хранилища. Копия карточки сохраняется заблокированной в отдельную заметку с именем персонажа и открывается в новой вкладке в режиме чтения. При совпадении имени добавляется номер от 2. Исходная карточка не меняется; сохранение доступно и при закрытом замке.
+- До трёх последних выбранных папок отображаются в начале списка, самая недавняя первой, без дубликатов ниже. При поиске они сохраняют приоритет. История остаётся после перезапуска Obsidian.
 
-In Live Preview, clicking a filled value opens the entry editor. You can change the value and its weight, save it, or delete the entry from the table. These actions update the table and the current card; other cards keep their values. The entry editor is unavailable in Reading view.
+В Live Preview нажатие на заполненное значение открывает редактор варианта. Можно изменить значение и вес, сохранить или удалить запись из таблицы. Эти действия меняют таблицу и текущую карточку; остальные карточки сохраняют свои значения. В режиме чтения редактор значений недоступен.
 
-You can place multiple independent cards in one note.
+В одной заметке можно размещать несколько независимых карточек.
 
-Manual edits to the source block are kept as entered, without automatic correction or synchronization of fields. Opening a note or moving the cursor does not change a saved character. Generation runs through the card buttons; a new empty block is filled automatically.
+Ручные правки исходного блока сохраняются как введены: плагин не согласовывает и не откатывает их автоматически. Открытие заметки и перемещение курсора не меняют заполненного персонажа. Генерация выполняется по кнопкам; новый пустой блок заполняется автоматически.
 
-## Customizing tables
+## Настройка таблиц
 
-Open **Settings → Character Loom** to add, edit, or delete entries, create subtables, and search entries.
+Откройте **Настройки → Character Loom**, чтобы добавлять, изменять и удалять варианты, создавать подтаблицы и искать записи.
 
-Weights determine selection probabilities: entries with weights of `1`, `1`, and `2` have chances of `25%`, `25%`, and `50%`. A weight of `0` excludes an entry from generation. First names, surnames, and ages can be assigned to a specific gender or allowed for any gender.
+Вес определяет вероятность выбора: варианты с весами `1`, `1`, `2` получают шансы `25%`, `25%`, `50%`. Вес `0` исключает вариант из генерации. Имена, фамилии и возраст можно привязать к полу или разрешить для любого пола.
 
-Import and export support all tables at once or an individual section. Import adds new entries while preserving existing weights; importing the same file again does not create duplicates.
+Импорт и экспорт поддерживают все таблицы сразу или отдельный раздел. Импорт добавляет новые варианты, сохраняя существующие веса; повторный импорт того же файла не создаёт дубликаты.
 
-**Восстановить по умолчанию** (“Restore defaults”) replaces custom tables with the default tables. Export your tables before restoring defaults.
+**Восстановить по умолчанию** заменяет пользовательские таблицы начальными. Перед восстановлением сохраните свои таблицы через экспорт.
 
-## Data storage
+## Хранение данных
 
-Characters are saved in `cloom` blocks within notes. Tables are stored in `data.json` in the installed plugin folder. The plugin works locally and makes no network requests.
+Персонажи сохраняются в блоках `cloom` внутри заметок. Таблицы хранятся в `data.json` в папке установленного плагина. Плагин работает локально и не выполняет сетевых запросов.
 
-## License
+## Лицензия
 
 [MIT](LICENSE).

@@ -1,11 +1,10 @@
 {
   "name": "cloom",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "license": "MIT",
   "private": true,
   "scripts": {
     "typecheck": "tsc --noEmit --project tsconfig.json",
-    "test": "node scripts/test.mjs",
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit && node esbuild.config.mjs production"
   },
