@@ -182,6 +182,7 @@
 }
 .cloom-settings-host { display: block; padding: 0; border: 0; }
 
+.is-tablet .cloom-card .cloom-name:not(.cloom-name-stacked) { align-items: center; }
 .is-tablet .cloom-card :is(.cloom-field-button, .cloom-section-button, .cloom-save-button),
 .is-tablet .cloom-settings .cloom-setting-icon { padding-inline: 4px; }
 .is-tablet .cloom-card :is(.cloom-field-button, .cloom-section-button, .cloom-save-button) svg,
